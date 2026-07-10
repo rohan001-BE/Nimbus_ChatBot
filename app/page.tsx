@@ -170,6 +170,134 @@ function highlightCode(code: string, language: string = '') {
   return <code dangerouslySetInnerHTML={{ __html: escaped }} />
 }
 
+// Custom lightweight Markdown-like renderer for headings, lists, bold, and spacing
+function renderTextWithMarkdown(text: string) {
+  const formatInlineStyles = (str: string): string => {
+    let formatted = str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+
+    // Bold: **text** or __text__
+    formatted = formatted.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    formatted = formatted.replace(/__(.*?)__/g, '<strong>$1</strong>')
+
+    // Italic: *text* or _text_
+    formatted = formatted.replace(/\*(.*?)\*/g, '<em>$1</em>')
+    formatted = formatted.replace(/_(.*?)_/g, '<em>$1</em>')
+
+    // Inline code: `code`
+    formatted = formatted.replace(
+      /`(.*?)`/g,
+      '<code class="px-1.5 py-0.5 rounded bg-white/10 text-theme-accent font-mono text-[13px] border border-white/5">$1</code>'
+    )
+
+    return formatted
+  }
+
+  const lines = text.split('\n')
+  const renderedElements: React.ReactNode[] = []
+  let currentList: React.ReactNode[] = []
+  let listType: 'ul' | 'ol' | null = null
+  let keyCounter = 0
+
+  const flushList = () => {
+    if (currentList.length > 0) {
+      if (listType === 'ul') {
+        renderedElements.push(
+          <ul key={`ul-${keyCounter++}`} className="list-disc pl-5 my-2.5 space-y-1.5 text-slate-300">
+            {currentList}
+          </ul>
+        )
+      } else {
+        renderedElements.push(
+          <ol key={`ol-${keyCounter++}`} className="list-decimal pl-5 my-2.5 space-y-1.5 text-slate-300">
+            {currentList}
+          </ol>
+        )
+      }
+      currentList = []
+      listType = null
+    }
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const trimmed = line.trim()
+
+    // 1. Heading 1: # Header
+    if (trimmed.startsWith('# ')) {
+      flushList()
+      const content = trimmed.substring(2)
+      renderedElements.push(
+        <h1 key={`h1-${keyCounter++}`} className="text-xl font-bold text-white mt-4 mb-2 first:mt-0 tracking-tight" dangerouslySetInnerHTML={{ __html: formatInlineStyles(content) }} />
+      )
+    }
+    // 2. Heading 2: ## Header
+    else if (trimmed.startsWith('## ')) {
+      flushList()
+      const content = trimmed.substring(3)
+      renderedElements.push(
+        <h2 key={`h2-${keyCounter++}`} className="text-lg font-bold text-white mt-3.5 mb-2 first:mt-0 tracking-tight" dangerouslySetInnerHTML={{ __html: formatInlineStyles(content) }} />
+      )
+    }
+    // 3. Heading 3: ### Header
+    else if (trimmed.startsWith('### ')) {
+      flushList()
+      const content = trimmed.substring(4)
+      renderedElements.push(
+        <h3 key={`h3-${keyCounter++}`} className="text-base font-bold text-white mt-3 mb-1.5 first:mt-0 tracking-tight" dangerouslySetInnerHTML={{ __html: formatInlineStyles(content) }} />
+      )
+    }
+    // 4. Heading 4: #### Header
+    else if (trimmed.startsWith('#### ')) {
+      flushList()
+      const content = trimmed.substring(5)
+      renderedElements.push(
+        <h4 key={`h4-${keyCounter++}`} className="text-sm font-bold text-white mt-3 mb-1 first:mt-0 tracking-tight" dangerouslySetInnerHTML={{ __html: formatInlineStyles(content) }} />
+      )
+    }
+    // 5. Unordered List item: - item or * item
+    else if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+      const content = trimmed.substring(2)
+      if (listType !== 'ul') {
+        flushList()
+        listType = 'ul'
+      }
+      currentList.push(
+        <li key={`li-${keyCounter++}`} className="leading-relaxed" dangerouslySetInnerHTML={{ __html: formatInlineStyles(content) }} />
+      )
+    }
+    // 6. Ordered List item: 1. item
+    else if (/^\d+\.\s/.test(trimmed)) {
+      const match = trimmed.match(/^(\d+)\.\s(.*)/)
+      const content = match ? match[2] : trimmed
+      if (listType !== 'ol') {
+        flushList()
+        listType = 'ol'
+      }
+      currentList.push(
+        <li key={`li-${keyCounter++}`} className="leading-relaxed" dangerouslySetInnerHTML={{ __html: formatInlineStyles(content) }} />
+      )
+    }
+    // 7. Empty Line
+    else if (trimmed === '') {
+      flushList()
+      renderedElements.push(<div key={`spacer-${keyCounter++}`} className="h-2" />)
+    }
+    // 8. Regular paragraph
+    else {
+      flushList()
+      renderedElements.push(
+        <p key={`p-${keyCounter++}`} className="leading-relaxed text-slate-200" dangerouslySetInnerHTML={{ __html: formatInlineStyles(line) }} />
+      )
+    }
+  }
+
+  flushList()
+  return <div className="space-y-2">{renderedElements}</div>
+}
+
 export default function NimbusChatBot() {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -785,9 +913,9 @@ export default function NimbusChatBot() {
                                 )
                               } else {
                                 return (
-                                  <p key={pIdx} className="whitespace-pre-wrap leading-relaxed">
-                                    {part.content}
-                                  </p>
+                                  <div key={pIdx} className="text-left leading-relaxed">
+                                    {renderTextWithMarkdown(part.content)}
+                                  </div>
                                 )
                               }
                             })}
